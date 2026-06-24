@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>HR 简历筛选助手</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <main class="page">
+    <section class="header">
+      <h1>HR 简历筛选助手</h1>
+      <p>上传或粘贴简历内容，结合岗位 JD 生成辅助筛选建议。</p>
+    </section>
+
+    <section class="warning">
+      AI 只能辅助筛选，不能直接决定录用或淘汰。
+      最终招聘决策必须由 HR 和面试官完成。
+    </section>
+
+    <section class="layout">
+      <div class="card">
+        <h2>输入信息</h2>
+
+        <label>上传简历文件</label>
+        <input id="resumeFile" type="file" accept=".txt,.docx,.pdf" />
+
+        <label>简历文本</label>
+        <textarea id="resumeText">姓名：李明
+邮箱：liming@example.com
+电话：13800138000
+3 年 Python 后端开发经验
+曾在某 AI SaaS 公司负责企业知识库项目后端开发
+熟悉 FastAPI、Docker，做过 AI API 接入。</textarea>
+
+        <label>岗位 JD</label>
+        <textarea id="jd">Python 后端开发工程师
+要求 FastAPI、PostgreSQL、Docker、AI API 调用经验</textarea>
+
+        <button onclick="analyze()">开始分析</button>
+        <p id="errorMessage" class="error-message"></p>
+      </div>
+
+      <div class="card">
+        <h2>分析结果</h2>
+
+        <div id="emptyResult" class="empty-result">
+          等待分析...
+        </div>
+
+        <div id="resultView" class="result-view hidden">
+          <div class="score-box">
+            <span id="score">--</span>
+            <small>匹配度</small>
+          </div>
+
+          <h3>候选人基本信息</h3>
+          <div id="basicInfo" class="info-grid"></div>
+
+          <h3>技能关键词</h3>
+          <div id="skills" class="tags"></div>
+
+          <h3>工作经验</h3>
+          <p id="workExperience"></p>
+
+          <h3>候选人优点</h3>
+          <ul id="strengths"></ul>
+
+          <h3>候选人风险点</h3>
+          <ul id="risks"></ul>
+
+          <h3>推荐面试问题</h3>
+          <ol id="questions"></ol>
+          <h3>分析来源</h3>
+<p id="analysisSource"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    async function analyze() {
+  const resumeText = document.getElementById("resumeText").value;
+  const jd = document.getElementById("jd").value;
+  const fileInput = document.getElementById("resumeFile");
+  const file = fileInput.files[0];
+
+  const emptyResult = document.getElementById("emptyResult");
+  const resultView = document.getElementById("resultView");
+  const errorMessage = document.getElementById("errorMessage");
+
+  errorMessage.textContent = "";
+
+  if (!resumeText.trim() && !file) {
+    errorMessage.textContent = "请上传简历文件，或在简历文本框里填写内容。";
+    return;
+  }
+
+  if (!jd.trim()) {
+    errorMessage.textContent = "请填写岗位 JD。";
+    return;
+  }
+
+  let filename = "";
+  let fileBase64 = "";
+
+  if (file) {
+    filename = file.name;
+    fileBase64 = await fileToBase64(file);
+  }
+
+  emptyResult.classList.remove("hidden");
+  emptyResult.textContent = "分析中...";
+  resultView.classList.add("hidden");
+
+  try {
+    const response = await fetch("/api/analyze", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        resume_text: resumeText,
+        jd: jd,
+        filename: filename,
+        file_base64: fileBase64
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "分析失败，请稍后重试。");
+    }
+
+    emptyResult.classList.add("hidden");
+    resultView.classList.remove("hidden");
+
+    document.getElementById("score").textContent = data.match_score;
+
+    const info = data.candidate_basic_info;
+    document.getElementById("basicInfo").innerHTML = `
+      <div>姓名</div><strong>${info.name}</strong>
+      <div>邮箱</div><strong>${info.email}</strong>
+      <div>电话</div><strong>${info.phone}</strong>
+    `;
+
+    renderTags("skills", data.skill_keywords);
+    renderList("strengths", data.strengths);
+    renderList("risks", data.risks);
+    renderList("questions", data.interview_questions);
+
+    document.getElementById("workExperience").textContent = data.work_experience;
+
+    document.getElementById("analysisSource").textContent =
+      data.analysis_source === "deepseek"
+        ? "DeepSeek AI"
+        : "本地规则分析";
+  } catch (error) {
+    emptyResult.textContent = "等待分析...";
+    errorMessage.textContent = error.message;
+  }
+}
+
+    function renderTags(id, items) {
+      const target = document.getElementById(id);
+      target.innerHTML = "";
+
+      for (const item of items) {
+        const span = document.createElement("span");
+        span.className = "tag";
+        span.textContent = item;
+        target.appendChild(span);
+      }
+    }
+
+    function renderList(id, items) {
+      const target = document.getElementById(id);
+      target.innerHTML = "";
+
+      for (const item of items) {
+        const li = document.createElement("li");
+        li.textContent = item;
+        target.appendChild(li);
+      }
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+
+        reader.onload = function () {
+          const result = reader.result;
+          const base64 = result.split(",")[1];
+          resolve(base64);
+        };
+
+        reader.onerror = function () {
+          reject(reader.error);
+        };
+
+        reader.readAsDataURL(file);
+      });
+    }
+  </script>
+</body>
+</html>
