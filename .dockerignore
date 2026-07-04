@@ -5,3 +5,6 @@ __pycache__
 venv
 .git
 .vscode
+*.tar
+preview.png
+data/

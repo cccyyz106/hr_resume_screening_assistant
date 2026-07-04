@@ -2,168 +2,496 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HR 简历筛选助手</title>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-  <main class="page">
-    <section class="header">
-      <h1>HR 简历筛选助手</h1>
-      <p>上传或粘贴简历内容，结合岗位 JD 生成辅助筛选建议。</p>
-    </section>
+  <main class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">HR</div>
+        <div>
+          <strong>Talent Assist</strong>
+          <span>企业简历分析</span>
+        </div>
+      </div>
 
-    <section class="warning">
-      AI 只能辅助筛选，不能直接决定录用或淘汰。
-      最终招聘决策必须由 HR 和面试官完成。
-    </section>
+      <nav class="nav-list" aria-label="主导航">
+        <button class="nav-item active" type="button" data-view="screening">简历筛选</button>
+        <button class="nav-item" type="button" data-view="templates">岗位模板</button>
+        <button class="nav-item" type="button" data-view="records">分析记录</button>
+      </nav>
 
-    <section class="layout">
-      <div class="card">
-        <h2>输入信息</h2>
+      <div class="sidebar-note">
+        <strong>合规边界</strong>
+        <p>AI 只做辅助分析，最终招聘决策必须由 HR 和面试官完成。</p>
+      </div>
+    </aside>
 
-        <label>上传简历文件</label>
-        <input id="resumeFile" type="file" accept=".txt,.docx,.pdf" />
+    <section class="workspace">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Recruiting Intelligence</p>
+          <h1 id="pageTitle">HR 简历筛选助手</h1>
+        </div>
+        <div class="status-group">
+          <span id="analysisSource" class="status-pill">待分析</span>
+          <span class="status-pill secure">企业可部署版</span>
+        </div>
+      </header>
 
-        <label>简历文本</label>
-        <textarea id="resumeText">姓名：李明
+      <section class="compliance-banner">
+        <strong>重要提示</strong>
+        <span>本系统用于辅助 HR 整理候选人信息，不直接决定录用或淘汰，不根据敏感个人信息评分。</span>
+      </section>
+
+      <section id="screeningView" class="view-page">
+        <section class="content-grid">
+          <form class="panel input-panel" onsubmit="event.preventDefault(); analyze();">
+            <div class="panel-title">
+              <div>
+                <h2>输入信息</h2>
+                <p>上传简历文件，填写岗位 JD，系统会输出结构化辅助分析。</p>
+              </div>
+            </div>
+
+            <label class="field">
+              <span>访问口令</span>
+              <input id="accessToken" type="password" placeholder="如企业部署启用了口令，请填写" autocomplete="off" />
+            </label>
+
+            <label class="field">
+              <span>上传简历文件</span>
+              <input id="resumeFile" type="file" accept=".txt,.docx,.pdf" />
+              <small>支持 txt、docx、pdf，默认限制 8MB；扫描版 PDF 需要后续 OCR 支持。</small>
+            </label>
+
+            <label class="field">
+              <span>简历文本</span>
+              <textarea id="resumeText" placeholder="也可以直接粘贴简历文本">姓名：李明
 邮箱：liming@example.com
 电话：13800138000
 3 年 Python 后端开发经验
 曾在某 AI SaaS 公司负责企业知识库项目后端开发
 熟悉 FastAPI、Docker，做过 AI API 接入。</textarea>
+            </label>
 
-        <label>岗位 JD</label>
-        <textarea id="jd">Python 后端开发工程师
-要求 FastAPI、PostgreSQL、Docker、AI API 调用经验</textarea>
+            <label class="field">
+              <span>岗位 JD</span>
+              <textarea id="jd" placeholder="请输入岗位职责和任职要求">Python 后端开发工程师
+要求 FastAPI、PostgreSQL、Docker、AI API 调用经验
+能独立排查线上接口问题，并具备良好的工程化意识。</textarea>
+            </label>
 
-        <button onclick="analyze()">开始分析</button>
-        <p id="errorMessage" class="error-message"></p>
-      </div>
+            <button id="analyzeButton" class="primary-button" type="submit">开始分析</button>
+            <p id="errorMessage" class="error-message"></p>
+          </form>
 
-      <div class="card">
-        <h2>分析结果</h2>
+          <section class="panel result-panel">
+            <div class="panel-title result-title">
+              <div>
+                <h2>分析结果</h2>
+                <p>面向 HR 和面试官的辅助筛选摘要。</p>
+              </div>
+              <div class="score-box">
+                <span id="score">--</span>
+                <small>匹配度</small>
+              </div>
+            </div>
 
-        <div id="emptyResult" class="empty-result">
-          等待分析...
-        </div>
+            <div id="emptyResult" class="empty-result">
+              填写信息后点击开始分析，结果会显示在这里。
+            </div>
 
-        <div id="resultView" class="result-view hidden">
-          <div class="score-box">
-            <span id="score">--</span>
-            <small>匹配度</small>
+            <div id="resultView" class="result-view hidden">
+              <section class="result-section">
+                <h3>候选人基本信息</h3>
+                <div id="basicInfo" class="info-grid"></div>
+              </section>
+
+              <section class="result-section">
+                <h3>技能关键词</h3>
+                <div id="skills" class="tags"></div>
+              </section>
+
+              <section class="result-section">
+                <h3>工作经验</h3>
+                <p id="workExperience"></p>
+              </section>
+
+              <section class="split-section">
+                <div class="result-section">
+                  <h3>候选人优点</h3>
+                  <ul id="strengths"></ul>
+                </div>
+                <div class="result-section">
+                  <h3>风险点</h3>
+                  <ul id="risks"></ul>
+                </div>
+              </section>
+
+              <section class="result-section">
+                <h3>推荐面试问题</h3>
+                <ol id="questions"></ol>
+              </section>
+
+              <section class="result-section note-section">
+                <h3>决策提醒</h3>
+                <p id="decisionNote"></p>
+              </section>
+            </div>
+          </section>
+        </section>
+      </section>
+
+      <section id="templatesView" class="view-page hidden">
+        <section class="management-grid">
+          <form class="panel" onsubmit="event.preventDefault(); createTemplate();">
+            <div class="panel-title">
+              <div>
+                <h2>新增岗位模板</h2>
+                <p>保存常用 JD，筛选时可以一键套用。</p>
+              </div>
+            </div>
+
+            <label class="field">
+              <span>模板名称</span>
+              <input id="templateTitle" type="text" placeholder="例如：Python 后端开发工程师" />
+            </label>
+
+            <label class="field">
+              <span>岗位分类</span>
+              <input id="templateCategory" type="text" placeholder="例如：技术岗" value="技术岗" />
+            </label>
+
+            <label class="field">
+              <span>岗位 JD</span>
+              <textarea id="templateJd" placeholder="填写岗位职责和任职要求"></textarea>
+            </label>
+
+            <button class="primary-button" type="submit">保存模板</button>
+            <p id="templateMessage" class="error-message"></p>
+          </form>
+
+          <section class="panel">
+            <div class="panel-title">
+              <div>
+                <h2>岗位模板库</h2>
+                <p>点击“套用”会把 JD 带回简历筛选页面。</p>
+              </div>
+            </div>
+            <div id="templateList" class="item-list"></div>
+          </section>
+        </section>
+      </section>
+
+      <section id="recordsView" class="view-page hidden">
+        <section class="panel">
+          <div class="panel-title">
+            <div>
+              <h2>分析记录</h2>
+              <p>每次分析会自动保存，方便 HR 回看候选人摘要。</p>
+            </div>
+            <button class="secondary-button" type="button" onclick="clearRecords()">清空记录</button>
           </div>
-
-          <h3>候选人基本信息</h3>
-          <div id="basicInfo" class="info-grid"></div>
-
-          <h3>技能关键词</h3>
-          <div id="skills" class="tags"></div>
-
-          <h3>工作经验</h3>
-          <p id="workExperience"></p>
-
-          <h3>候选人优点</h3>
-          <ul id="strengths"></ul>
-
-          <h3>候选人风险点</h3>
-          <ul id="risks"></ul>
-
-          <h3>推荐面试问题</h3>
-          <ol id="questions"></ol>
-          <h3>分析来源</h3>
-<p id="analysisSource"></p>
-        </div>
-      </div>
+          <div id="recordList" class="item-list"></div>
+        </section>
+      </section>
     </section>
   </main>
 
   <script>
-    async function analyze() {
-  const resumeText = document.getElementById("resumeText").value;
-  const jd = document.getElementById("jd").value;
-  const fileInput = document.getElementById("resumeFile");
-  const file = fileInput.files[0];
+    const resumeFileInput = document.getElementById("resumeFile");
+    const analyzeButton = document.getElementById("analyzeButton");
+    let latestResult = null;
 
-  const emptyResult = document.getElementById("emptyResult");
-  const resultView = document.getElementById("resultView");
-  const errorMessage = document.getElementById("errorMessage");
-
-  errorMessage.textContent = "";
-
-  if (!resumeText.trim() && !file) {
-    errorMessage.textContent = "请上传简历文件，或在简历文本框里填写内容。";
-    return;
-  }
-
-  if (!jd.trim()) {
-    errorMessage.textContent = "请填写岗位 JD。";
-    return;
-  }
-
-  let filename = "";
-  let fileBase64 = "";
-
-  if (file) {
-    filename = file.name;
-    fileBase64 = await fileToBase64(file);
-  }
-
-  emptyResult.classList.remove("hidden");
-  emptyResult.textContent = "分析中...";
-  resultView.classList.add("hidden");
-
-  try {
-    const response = await fetch("/api/analyze", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        resume_text: resumeText,
-        jd: jd,
-        filename: filename,
-        file_base64: fileBase64
-      })
+    document.querySelectorAll(".nav-item").forEach((button) => {
+      button.addEventListener("click", () => switchView(button.dataset.view));
     });
 
-    const data = await response.json();
+    resumeFileInput.addEventListener("change", async () => {
+      const file = resumeFileInput.files[0];
+      if (!file || !file.name.toLowerCase().endsWith(".txt")) {
+        return;
+      }
 
-    if (!response.ok) {
-      throw new Error(data.detail || "分析失败，请稍后重试。");
+      document.getElementById("resumeText").value = await file.text();
+    });
+
+    loadTemplates();
+    loadRecords();
+
+    function currentHeaders() {
+      const accessToken = document.getElementById("accessToken").value.trim();
+      const headers = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["X-App-Token"] = accessToken;
+      }
+      return headers;
     }
 
-    emptyResult.classList.add("hidden");
-    resultView.classList.remove("hidden");
+    function switchView(view) {
+      document.querySelectorAll(".nav-item").forEach((button) => {
+        button.classList.toggle("active", button.dataset.view === view);
+      });
 
-    document.getElementById("score").textContent = data.match_score;
+      document.querySelectorAll(".view-page").forEach((page) => page.classList.add("hidden"));
+      document.getElementById(`${view}View`).classList.remove("hidden");
 
-    const info = data.candidate_basic_info;
-    document.getElementById("basicInfo").innerHTML = `
-      <div>姓名</div><strong>${info.name}</strong>
-      <div>邮箱</div><strong>${info.email}</strong>
-      <div>电话</div><strong>${info.phone}</strong>
-    `;
+      const titles = {
+        screening: "HR 简历筛选助手",
+        templates: "岗位模板",
+        records: "分析记录",
+      };
+      document.getElementById("pageTitle").textContent = titles[view];
 
-    renderTags("skills", data.skill_keywords);
-    renderList("strengths", data.strengths);
-    renderList("risks", data.risks);
-    renderList("questions", data.interview_questions);
+      if (view === "templates") {
+        loadTemplates();
+      }
+      if (view === "records") {
+        loadRecords();
+      }
+    }
 
-    document.getElementById("workExperience").textContent = data.work_experience;
+    async function analyze() {
+      const resumeText = document.getElementById("resumeText").value;
+      const jd = document.getElementById("jd").value;
+      const file = resumeFileInput.files[0];
+      const emptyResult = document.getElementById("emptyResult");
+      const resultView = document.getElementById("resultView");
+      const errorMessage = document.getElementById("errorMessage");
 
-    document.getElementById("analysisSource").textContent =
-      data.analysis_source === "deepseek"
-        ? "DeepSeek AI"
-        : "本地规则分析";
-  } catch (error) {
-    emptyResult.textContent = "等待分析...";
-    errorMessage.textContent = error.message;
-  }
-}
+      errorMessage.textContent = "";
+
+      if (!resumeText.trim() && !file) {
+        errorMessage.textContent = "请上传简历文件，或在简历文本框里填写内容。";
+        return;
+      }
+
+      if (!jd.trim()) {
+        errorMessage.textContent = "请填写岗位 JD。";
+        return;
+      }
+
+      let filename = "";
+      let fileBase64 = "";
+
+      if (file) {
+        filename = file.name;
+        fileBase64 = await fileToBase64(file);
+      }
+
+      setLoading(true);
+      emptyResult.classList.remove("hidden");
+      emptyResult.textContent = "分析中，请稍候...";
+      resultView.classList.add("hidden");
+
+      try {
+        const response = await fetch("/api/analyze", {
+          method: "POST",
+          headers: currentHeaders(),
+          body: JSON.stringify({
+            resume_text: resumeText,
+            jd,
+            filename,
+            file_base64: fileBase64,
+          }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.detail || "分析失败，请稍后重试。");
+        }
+
+        renderResult(data);
+        latestResult = data;
+        emptyResult.classList.add("hidden");
+        resultView.classList.remove("hidden");
+        loadRecords();
+      } catch (error) {
+        emptyResult.textContent = "填写信息后点击开始分析，结果会显示在这里。";
+        errorMessage.textContent = error.message;
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function renderResult(data) {
+      document.getElementById("score").textContent = data.match_score ?? "--";
+
+      const info = data.candidate_basic_info || {};
+      document.getElementById("basicInfo").innerHTML = `
+        <div>姓名</div><strong>${escapeHtml(info.name || "暂未识别")}</strong>
+        <div>邮箱</div><strong>${escapeHtml(info.email || "暂未识别")}</strong>
+        <div>电话</div><strong>${escapeHtml(info.phone || "暂未识别")}</strong>
+      `;
+
+      renderTags("skills", data.skill_keywords || []);
+      renderList("strengths", data.strengths || []);
+      renderList("risks", data.risks || []);
+      renderList("questions", data.interview_questions || []);
+
+      document.getElementById("workExperience").textContent = data.work_experience || "暂无工作经验摘要。";
+      document.getElementById("decisionNote").textContent =
+        data.decision_note || "AI 只能辅助筛选，最终招聘决策必须由 HR 和面试官完成。";
+      document.getElementById("analysisSource").textContent =
+        data.analysis_source === "deepseek" ? "DeepSeek AI" : "本地规则兜底";
+    }
+
+    async function loadTemplates() {
+      const target = document.getElementById("templateList");
+      target.innerHTML = `<div class="empty-small">加载中...</div>`;
+
+      try {
+        const response = await fetch("/api/templates", { headers: currentHeaders() });
+        const templates = await response.json();
+        if (!response.ok) {
+          throw new Error(templates.detail || "模板加载失败。");
+        }
+
+        if (!templates.length) {
+          target.innerHTML = `<div class="empty-small">暂无岗位模板。</div>`;
+          return;
+        }
+
+        target.innerHTML = templates.map((item) => `
+          <article class="list-card">
+            <div>
+              <strong>${escapeHtml(item.title)}</strong>
+              <span>${escapeHtml(item.category)} · ${escapeHtml(item.created_at)}</span>
+            </div>
+            <p>${escapeHtml(item.jd.slice(0, 120))}${item.jd.length > 120 ? "..." : ""}</p>
+            <div class="row-actions">
+              <button type="button" class="secondary-button" onclick="useTemplate(${item.id})">套用</button>
+              <button type="button" class="ghost-button" onclick="deleteTemplate(${item.id})">删除</button>
+            </div>
+          </article>
+        `).join("");
+
+        window.templateCache = templates;
+      } catch (error) {
+        target.innerHTML = `<div class="empty-small">${escapeHtml(error.message)}</div>`;
+      }
+    }
+
+    async function createTemplate() {
+      const title = document.getElementById("templateTitle").value.trim();
+      const category = document.getElementById("templateCategory").value.trim();
+      const jd = document.getElementById("templateJd").value.trim();
+      const message = document.getElementById("templateMessage");
+      message.textContent = "";
+
+      if (!title || !jd) {
+        message.textContent = "请填写模板名称和 JD。";
+        return;
+      }
+
+      const response = await fetch("/api/templates", {
+        method: "POST",
+        headers: currentHeaders(),
+        body: JSON.stringify({ title, category, jd }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        message.textContent = data.detail || "保存失败。";
+        return;
+      }
+
+      document.getElementById("templateTitle").value = "";
+      document.getElementById("templateCategory").value = "技术岗";
+      document.getElementById("templateJd").value = "";
+      message.textContent = "模板已保存。";
+      loadTemplates();
+    }
+
+    function useTemplate(id) {
+      const item = (window.templateCache || []).find((template) => template.id === id);
+      if (!item) {
+        return;
+      }
+      document.getElementById("jd").value = item.jd;
+      switchView("screening");
+    }
+
+    async function deleteTemplate(id) {
+      await fetch(`/api/templates/${id}`, { method: "DELETE", headers: currentHeaders() });
+      loadTemplates();
+    }
+
+    async function loadRecords() {
+      const target = document.getElementById("recordList");
+      target.innerHTML = `<div class="empty-small">加载中...</div>`;
+
+      try {
+        const response = await fetch("/api/records", { headers: currentHeaders() });
+        const records = await response.json();
+        if (!response.ok) {
+          throw new Error(records.detail || "记录加载失败。");
+        }
+
+        if (!records.length) {
+          target.innerHTML = `<div class="empty-small">暂无分析记录。</div>`;
+          return;
+        }
+
+        target.innerHTML = records.map((item) => `
+          <article class="list-card">
+            <div class="record-head">
+              <div>
+                <strong>${escapeHtml(item.candidate_name)}</strong>
+                <span>${escapeHtml(item.created_at)} · ${item.analysis_source === "deepseek" ? "DeepSeek AI" : "规则兜底"}</span>
+              </div>
+              <b>${item.match_score} 分</b>
+            </div>
+            <p>${escapeHtml(item.resume_preview.slice(0, 140))}${item.resume_preview.length > 140 ? "..." : ""}</p>
+            <div class="row-actions">
+              <button type="button" class="secondary-button" onclick="showRecord(${item.id})">查看结果</button>
+              <button type="button" class="ghost-button" onclick="reuseRecord(${item.id})">回填 JD</button>
+            </div>
+          </article>
+        `).join("");
+
+        window.recordCache = records;
+      } catch (error) {
+        target.innerHTML = `<div class="empty-small">${escapeHtml(error.message)}</div>`;
+      }
+    }
+
+    function showRecord(id) {
+      const item = (window.recordCache || []).find((record) => record.id === id);
+      if (!item) {
+        return;
+      }
+      renderResult(item.result);
+      document.getElementById("emptyResult").classList.add("hidden");
+      document.getElementById("resultView").classList.remove("hidden");
+      switchView("screening");
+    }
+
+    function reuseRecord(id) {
+      const item = (window.recordCache || []).find((record) => record.id === id);
+      if (!item) {
+        return;
+      }
+      document.getElementById("jd").value = item.jd;
+      switchView("screening");
+    }
+
+    async function clearRecords() {
+      await fetch("/api/records", { method: "DELETE", headers: currentHeaders() });
+      loadRecords();
+    }
 
     function renderTags(id, items) {
       const target = document.getElementById(id);
       target.innerHTML = "";
+
+      if (!items.length) {
+        target.innerHTML = `<span class="muted-text">暂无关键词</span>`;
+        return;
+      }
 
       for (const item of items) {
         const span = document.createElement("span");
@@ -177,6 +505,13 @@
       const target = document.getElementById(id);
       target.innerHTML = "";
 
+      if (!items.length) {
+        const li = document.createElement("li");
+        li.textContent = "暂无内容";
+        target.appendChild(li);
+        return;
+      }
+
       for (const item of items) {
         const li = document.createElement("li");
         li.textContent = item;
@@ -187,19 +522,24 @@
     function fileToBase64(file) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
-
-        reader.onload = function () {
-          const result = reader.result;
-          const base64 = result.split(",")[1];
-          resolve(base64);
-        };
-
-        reader.onerror = function () {
-          reject(reader.error);
-        };
-
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = () => reject(reader.error);
         reader.readAsDataURL(file);
       });
+    }
+
+    function setLoading(isLoading) {
+      analyzeButton.disabled = isLoading;
+      analyzeButton.textContent = isLoading ? "分析中..." : "开始分析";
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
     }
   </script>
 </body>

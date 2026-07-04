@@ -1,56 +1,81 @@
 # HR 简历筛选助手
 
-这是一个 FDE 入门级 AI 应用项目。用户可以上传简历文件，输入岗位 JD，系统会调用 DeepSeek AI 分析候选人与岗位的匹配情况，并输出结构化筛选建议。
+面向企业内部试部署的 HR AI 辅助筛选工具。系统支持上传简历文件、输入岗位 JD，调用 DeepSeek 生成结构化分析结果，并在 AI 调用失败时自动使用本地规则兜底。
 
 ## 功能
 
-- 支持上传 `.txt`、`.docx`、`.pdf` 简历
-- 支持输入岗位 JD
-- 自动分析候选人基本信息
-- 自动提取技能关键词
-- 自动总结工作经验
-- 自动生成岗位匹配度
-- 自动输出候选人优点和风险点
-- 自动生成推荐面试问题
+- 支持 `.txt`、`.docx`、`.pdf` 简历解析
+- 支持岗位 JD 输入和岗位模板管理
+- 支持分析记录自动保存和回看
+- 输出候选人基本信息、技能关键词、工作经验、匹配度、优势、风险点、推荐面试问题
 - 支持 DeepSeek AI 分析
 - 支持本地规则兜底
+- 使用 SQLite 保存岗位模板和分析记录
+- 支持企业访问口令 `APP_ACCESS_TOKEN`
+- 支持上传文件大小限制 `MAX_UPLOAD_MB`
+- 提供健康检查接口 `/health`
+- 前端内置合规提醒
 
-## 技术栈
+## 环境变量
 
-- Python
-- FastAPI
-- HTML / CSS / JavaScript
-- DeepSeek API
-- OpenAI SDK
-- python-dotenv
-- python-docx
-- pypdf
+复制 `.env.example` 为 `.env`，然后填写：
 
-## 运行方式
-
-安装依赖：
-
-```powershell
-pip install fastapi uvicorn python-dotenv openai python-docx pypdf
-创建 .env 文件：
+```env
 DEEPSEEK_API_KEY=你的DeepSeekKey
 DEEPSEEK_BASE_URL=https://api.deepseek.com
 DEEPSEEK_MODEL=deepseek-chat
-启动服务：
+APP_ACCESS_TOKEN=企业内部访问口令
+MAX_UPLOAD_MB=8
+DATA_DIR=./data
+```
+
+如果不配置 `APP_ACCESS_TOKEN`，系统不校验访问口令。企业部署建议配置。
+
+## 本地运行
+
+```powershell
+pip install -r requirements.txt
 python -m uvicorn app.main:app --reload --port 8000
-浏览器打开：
+```
+
+访问：
+
+```text
 http://127.0.0.1:8000
-项目流程
-上传简历 / 输入 JD
-        ↓
-后端解析简历文本
-        ↓
-调用 DeepSeek AI
-        ↓
-AI 返回结构化 JSON
-        ↓
-前端展示分析结果
-如果没有配置 DeepSeek Key，或者 AI 调用失败，系统会自动使用本地规则版分析。
-合规说明
-本系统只能作为 HR 和面试官的辅助筛选工具。AI 不能直接决定候选人的录用或淘汰。
-最终招聘决策必须由 HR 和面试官完成。
+```
+
+## Docker 运行
+
+构建镜像：
+
+```powershell
+docker build -t hr-resume-ai .
+```
+
+运行容器：
+
+```powershell
+docker run -d --name hr-resume-ai-app -p 8000:8000 --env-file .env -v hr_resume_data:/app/data hr-resume-ai
+```
+
+健康检查：
+
+```text
+http://127.0.0.1:8000/health
+```
+
+## 企业部署建议
+
+正式进入企业环境前，建议继续补充：
+
+- 公司统一登录或单点登录
+- 分角色权限：HR、面试官、管理员
+- 文件存储与定期清理策略
+- 操作日志和日志脱敏
+- OCR 支持扫描版 PDF
+- Nginx/Caddy + HTTPS
+- 接口限流和调用量统计
+
+## 合规说明
+
+本系统仅用于辅助 HR 和面试官整理候选人信息。AI 不能直接决定候选人的录用或淘汰，最终招聘决策必须由 HR 和面试官完成。
